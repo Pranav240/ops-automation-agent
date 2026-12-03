@@ -386,7 +386,8 @@ def approval_reasons(state: State) -> list[str]:
 async def approval_gate(state: State, deps: Deps) -> dict:
     """Risky or low-confidence actions, and replies the critic still rejects, pause here.
 
-    Resume with {"decision": "approve" | "reject" | "edit", "by": name, "args": {...} (edit)}.
+    Resume with {"decision": "approve" | "reject" | "edit", "by": name, "args": {...} (edit),
+    "reply": text (edit, optional: the reply the approver approved for the edited action)}.
     """
     proposal = state["proposal"]
     reasons = approval_reasons(state)
@@ -410,6 +411,11 @@ async def approval_gate(state: State, deps: Deps) -> dict:
         if proposal["action"] is None:
             raise AgentError("a reply with no action has nothing to edit")
         approval["args"] = validate_args(proposal["action"], answer.get("args", {}))
+        reply = answer.get("reply")
+        if reply is not None:
+            if not isinstance(reply, str) or not reply.strip():
+                raise AgentError("an edited reply must be non-empty text")
+            approval["reply"] = reply.strip()
     return {"approval": approval}
 
 
@@ -421,7 +427,7 @@ async def commit(state: State, deps: Deps) -> dict:
     outcome = {
         "action": proposal["action"],
         "args": approval.get("args", proposal["args"]),
-        "reply": proposal["reply"],
+        "reply": approval.get("reply", proposal["reply"]),
         "kind": proposal["kind"],
         "cited_policies": proposal["cited_policies"],
         "confidence": proposal["confidence"],

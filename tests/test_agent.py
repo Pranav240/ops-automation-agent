@@ -267,6 +267,17 @@ def test_edit_validates_new_arguments():
     edited = {"order_id": "ORD-1011", "amount": 100.0, "reason": "damaged_or_defective"}
     out = run_graph(make_deps(replies), req, {"decision": "edit", "by": "owner", "args": edited})
     assert out["executed"] and written_actions()[0]["amount"] == 100.0
+    assert out["reply"] == "Done."  # no edited reply given (the Ops dashboard): the draft is kept
+
+
+def test_edit_sends_the_reply_the_approver_approved():
+    replies = [plan(), lookup("ORD-1011"), refund("ORD-1011", 649.0), final(), review()]
+    req = request(FARID, "Espresso machine ORD-1011 arrived broken.")
+    edited = {"order_id": "ORD-1011", "amount": 100.0, "reason": "damaged_or_defective"}
+    answer = {"decision": "edit", "by": "owner", "args": edited, "reply": " We refunded $100.00. "}
+    out = run_graph(make_deps(replies), req, answer)
+    assert out["executed"] and written_actions()[0]["amount"] == 100.0
+    assert out["reply"] == "We refunded $100.00."
 
 
 def test_critic_rejection_gets_one_revision():

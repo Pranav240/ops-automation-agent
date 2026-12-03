@@ -228,7 +228,7 @@ as the Jira path, so the agent is unchanged. Start it with `python -m api` (port
 |---|---|
 | `POST /runs` | Body `{request_id, tenant_id, customer_email, text}`. Returns 202 `{run_id, status: "queued"}` and runs in the background. The same `request_id` again returns the same run |
 | `GET /runs/{run_id}` | `status` (queued, running, paused, committed, rejected, failed), `proposed_action`, `critic_notes`, `reason_for_pause`, `reply_text`, `executed`, `decided_by`, `cost_usd`, `error` |
-| `POST /runs/{run_id}/decision` | Body `{decision: approve\|edit\|reject, edited_action?: {action?, args}, decided_by, decision_id}`. Only for a paused run, else 409. The same `decision_id` again is accepted once. Resumes from the Postgres checkpoint, like `--resume` |
+| `POST /runs/{run_id}/decision` | Body `{decision: approve\|edit\|reject, edited_action?: {action?, args, reply}, decided_by, decision_id}`. An edit carries the reply the approver approved (the draft was written for the old arguments). Only for a paused run, else 409. The same `decision_id` again is accepted once. Resumes from the Postgres checkpoint, like `--resume` |
 | `GET /health` | No signature needed |
 
 `reply_text` is the draft while a run is paused and is empty after a reject or failure, so a

@@ -39,6 +39,9 @@ class EditedAction(BaseModel):
 
     action: str | None = None  # if given, must be the proposed action: an edit changes args only
     args: dict
+    # The reply the approver approved for the edited action. The draft was written for the
+    # original arguments (e.g. the full amount), so an edit must say what the customer is told.
+    reply: str = Field(min_length=1, max_length=4000)
 
 
 class DecisionIn(BaseModel):
@@ -162,6 +165,9 @@ def create_app(
             if body.edited_action.action not in (None, pending["action"]):
                 raise HTTPException(422, "an edit cannot change the action, only its args")
             answer["args"] = edited_args(pending, body.edited_action.args)
+            if not body.edited_action.reply.strip():
+                raise HTTPException(422, "an edit needs the reply to send")
+            answer["reply"] = body.edited_action.reply.strip()
         try:
             stored = await asyncio.to_thread(
                 store.add_decision,
