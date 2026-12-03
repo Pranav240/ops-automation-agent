@@ -249,7 +249,9 @@ async def tool_agent(state: State, deps: Deps) -> dict:
             "A reviewer rejected your decision. "
             f"Problems: {json.dumps(state['critique']['issues'])}\n"
             "Your proposed action was discarded. Decide again: call a write tool again if one"
-            " is still right, then give the final JSON answer."
+            " is still right, then give the final JSON answer. If the action was right and only"
+            " the reply was wrong, call the same write tool again with the same arguments, then"
+            " give the corrected reply; a reply alone takes no action."
         )
         messages = [*state["agent_messages"], {"role": "user", "content": note}]
     else:
@@ -320,7 +322,7 @@ Check that:
 5. The reply is accurate and promises nothing the action does not do.
 How approval works here: after your review, every refund over $500 is paused automatically for
 a human to approve before it runs. So a policy-allowed refund over $500 is correctly proposed as
-issue_refund (not as an escalation), and its reply may say it is waiting for approval.
+action "refund" (not as an escalation), and its reply may say it is waiting for approval.
 Flag only problems that make the action wrong or the reply misleading; ignore style.
 ok is true only if there are no such problems. List each problem in issues.
 
