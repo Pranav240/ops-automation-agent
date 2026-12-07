@@ -1,0 +1,18 @@
+# What `gcloud builds submit` uploads to Cloud Build: only what the API and mock shop images need.
+# .env never leaves the laptop, not even to the build's source bucket.
+/*
+!/pyproject.toml
+!/uv.lock
+!/agent/
+!/integrations/
+!/retrieval/
+!/api/
+!/mock_api/
+!/dashboard/
+/dashboard/web/
+!/docker/
+!/cloudbuild.yaml
+!/.dockerignore
+.env
+.env.*
+**/__pycache__/

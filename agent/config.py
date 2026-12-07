@@ -27,6 +27,10 @@ def git_state() -> dict:
 
 
 def db_url() -> str:
+    """DATABASE_URL as given (hosted Postgres, e.g. Neon: it carries sslmode=require), else the
+    local docker-compose database from the POSTGRES_* parts. DATABASE_URL wins if both are set."""
+    if url := os.getenv("DATABASE_URL", "").strip():
+        return url
     return (
         f"postgresql://{os.environ['POSTGRES_USER']}:{os.environ['POSTGRES_PASSWORD']}"
         f"@{os.getenv('POSTGRES_HOST', 'localhost')}:{os.getenv('POSTGRES_PORT', '5433')}"
