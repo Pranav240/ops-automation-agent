@@ -363,13 +363,15 @@ def test_edit_resumes_with_the_new_args_and_is_recorded():
         s = Setup(BIG_REFUND)
         async with s.client() as client:
             run_id = await paused_run(s, client)
-            edit = {"action": "refund", "args": {"amount": 400.0}}
+            reply = "We have refunded $400.00 for the damaged items."
+            edit = {"action": "refund", "args": {"amount": 400.0}, "reply": f"  {reply} "}
             r = await post(client, f"/runs/{run_id}/decision", decision("edit", edited_action=edit))
             assert r.status_code == 202
             await s.runner.drain()
             run = (await get(client, f"/runs/{run_id}")).json()
         assert run["status"] == "committed"
         assert run["proposed_action"]["args"]["amount"] == 400.0
+        assert run["reply_text"] == reply and run["proposed_action"]["reply"] == reply
         assert executed_actions()[0]["amount"] == 400.0
         assert s.history.rows[-1]["amount"] == 400.0
         assert s.history.rows[-1]["approved_by"] == "maria@governeddesk"
@@ -404,9 +406,13 @@ def test_bad_edits_are_422_and_leave_the_run_paused():
             bad = [
                 decision("edit", "D-1"),  # no edited_action
                 decision("edit", "D-2", edited_action={"action": "close", "args": {}}),
-                decision("edit", "D-3", edited_action={"args": {"order_id": "ORD-1001"}}),
-                decision("edit", "D-4", edited_action={"args": {"amount": -5}}),
-                decision("approve", "D-5", edited_action={"args": {"amount": 1.0}}),
+                decision(
+                    "edit", "D-3", edited_action={"args": {"order_id": "ORD-1001"}, "reply": "ok"}
+                ),
+                decision("edit", "D-4", edited_action={"args": {"amount": -5}, "reply": "ok"}),
+                decision("approve", "D-5", edited_action={"args": {"amount": 1.0}, "reply": "ok"}),
+                decision("edit", "D-6", edited_action={"args": {"amount": 1.0}}),  # no reply
+                decision("edit", "D-7", edited_action={"args": {"amount": 1.0}, "reply": "  "}),
             ]
             for body in bad:
                 assert (await post(client, path, body)).status_code == 422, body
