@@ -1,7 +1,8 @@
-"""Start the HTTP API with the real agent: python -m api [--port 8100]
+"""Start the HTTP API with the real agent: python -m api [--host 127.0.0.1] [--port 8100]
 
 Needs what the Jira worker needs (Postgres with run history and ingested policies, the mock API,
 the LLM settings) plus ALLOWED_TENANT_ID, HTTP_API_HMAC_SECRET and WEBHOOK_URL in .env.
+On Cloud Run (docker/api.Dockerfile) the settings come from the service instead of .env.
 """
 
 import argparse
@@ -14,6 +15,8 @@ from contextlib import asynccontextmanager
 import uvicorn
 from dotenv import load_dotenv
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
 
 from agent.config import db_url, git_state, mock_api_url
 from agent.graph import build_graph
@@ -41,7 +44,20 @@ def build():
         webhooks = Webhooks(os.getenv("WEBHOOK_URL", ""), secret)
         meta = {"model": llm.model, **git_state()}
         await asyncio.to_thread(store.setup)
-        async with AsyncPostgresSaver.from_conn_string(db_url()) as saver:
+        # A pool that checks each connection before use, not one long-lived connection: a hosted
+        # database that sleeps when idle (Neon suspends after 5 minutes) closes it, and a paused
+        # run would then fail to resume when the approval arrives. Same settings as
+        # AsyncPostgresSaver.from_conn_string.
+        pool = AsyncConnectionPool(
+            db_url(),
+            min_size=1,
+            max_size=4,
+            open=False,
+            check=AsyncConnectionPool.check_connection,
+            kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        )
+        async with pool:
+            saver = AsyncPostgresSaver(pool)
             await saver.setup()
             graph = build_graph(deps, saver)
             worker = Worker(graph, deps, None, RunHistory(db_url()), meta)
