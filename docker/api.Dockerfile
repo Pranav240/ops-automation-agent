@@ -20,6 +20,8 @@ COPY integrations integrations
 COPY retrieval retrieval
 COPY api api
 COPY mock_api mock_api
+# The API reuses two helpers from the dashboard's backend (headers, edit check); not its web build.
+COPY dashboard/__init__.py dashboard/app.py dashboard/store.py dashboard/
 
 # Models go in the image so that a cold start downloads nothing.
 RUN python -c "from agent.config import EMBED_MODEL, RERANK_MODEL; \

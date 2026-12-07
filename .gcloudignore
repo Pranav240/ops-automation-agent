@@ -8,6 +8,8 @@
 !/retrieval/
 !/api/
 !/mock_api/
+!/dashboard/
+/dashboard/web/
 !/docker/
 !/cloudbuild.yaml
 !/.dockerignore
