@@ -1,0 +1,16 @@
+# Build the HTTP API image (with the mock shop inside) for Cloud Run and push it to GovernedDesk's
+# Artifact Registry in Mumbai (asia-south1). Manual builds from the repo root:
+#   gcloud builds submit --project governeddesk --region asia-south1 --config cloudbuild.yaml \
+#     --substitutions _TAG=<git short sha> .
+# Uploads only what .gcloudignore allows (no .env). Logs go to Cloud Logging only.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "docker/api.Dockerfile", "--build-arg", "GIT_COMMIT=$_TAG",
+           "-t", "asia-south1-docker.pkg.dev/$PROJECT_ID/governeddesk/ops-api:$_TAG", "."]
+images:
+  - asia-south1-docker.pkg.dev/$PROJECT_ID/governeddesk/ops-api:$_TAG
+options:
+  logging: CLOUD_LOGGING_ONLY
+substitutions:
+  _TAG: manual
+timeout: 1800s

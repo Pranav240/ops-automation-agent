@@ -1,0 +1,79 @@
+# Cloud Run service for GovernedDesk: the HTTP API, with the mock shop as a second process inside
+# the same container (docker/api.Dockerfile). Deploy (fill API_TAG and WEBHOOK_URL_VALUE first):
+#   gcloud run services replace deploy/cloudrun/ops-api.yaml --project governeddesk --region asia-south1
+#
+# - Only GovernedDesk's API and webhook receiver may call it (IAM invoker, no public access), so a
+#   stranger cannot start an instance. Calls also carry the HMAC signature, as on the laptop.
+# - cpu-throttling false = instance-based billing: runs continue in the background after the 202
+#   reply. Max 1 instance; scales to zero when idle.
+# - The shop listens on 127.0.0.1:8000 inside the instance only. It has no admin token, so nobody
+#   can reset it or read its action log; its orders reset when the instance restarts.
+# - Database: Neon (DATABASE_URL). Secrets come from Secret Manager; none are in this file.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: ops-api
+  labels:
+    app: governeddesk
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "false"
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      serviceAccountName: ops-api@governeddesk.iam.gserviceaccount.com
+      containerConcurrency: 8
+      timeoutSeconds: 60
+      containers:
+        - name: api
+          image: asia-south1-docker.pkg.dev/governeddesk/governeddesk/ops-api:API_TAG
+          ports:
+            - containerPort: 8080
+          resources:
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          env:
+            - name: ALLOWED_TENANT_ID
+              value: brightcart
+            - name: WEBHOOK_URL
+              value: WEBHOOK_URL_VALUE
+            - name: MOCK_API_URL
+              value: http://127.0.0.1:8000
+            - name: LLM_PROVIDER
+              value: anthropic
+            - name: LLM_MODEL
+              value: claude-haiku-5-5
+            - name: LLM_MAX_TOKENS_PER_REQUEST
+              value: "8000"
+            - name: LLM_MAX_SPEND_PER_RUN_USD
+              value: "0.05"
+            - name: LLM_MAX_ITERATIONS
+              value: "10"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: OPS_DATABASE_URL, key: latest}
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: {name: ANTHROPIC_API_KEY, key: latest}
+            - name: HTTP_API_HMAC_SECRET
+              valueFrom:
+                secretKeyRef: {name: OPS_HMAC_SECRET, key: latest}
+            - name: MOCK_API_READ_TOKEN
+              valueFrom:
+                secretKeyRef: {name: OPS_MOCK_READ_TOKEN, key: latest}
+            - name: MOCK_API_WRITE_TOKEN
+              valueFrom:
+                secretKeyRef: {name: OPS_MOCK_WRITE_TOKEN, key: latest}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 24
+            timeoutSeconds: 3

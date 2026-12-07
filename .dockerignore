@@ -4,6 +4,7 @@
 !agent/
 !integrations/
 !retrieval/
+!api/
 !mock_api/
 !dashboard/
 **/__pycache__
