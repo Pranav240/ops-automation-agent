@@ -22,6 +22,7 @@ from agent.config import db_url, git_state, mock_api_url
 from agent.graph import build_graph
 from agent.llm import LLMClient
 from agent.nodes import Deps
+from agent.order_lock import PostgresOrderLocks
 from agent.run_history import RunHistory
 from agent.tools import MockApi
 from api.app import create_app
@@ -40,7 +41,12 @@ def build():
     async def lifespan(app):
         llm = LLMClient.from_env()
         api = MockApi(mock_api_url())
-        deps = Deps(llm=llm, retriever=HybridRetriever(db_url()), api=api)
+        deps = Deps(
+            llm=llm,
+            retriever=HybridRetriever(db_url()),
+            api=api,
+            order_locks=PostgresOrderLocks(db_url()),
+        )
         webhooks = Webhooks(os.getenv("WEBHOOK_URL", ""), secret)
         meta = {"model": llm.model, **git_state()}
         await asyncio.to_thread(store.setup)

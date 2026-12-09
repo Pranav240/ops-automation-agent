@@ -41,6 +41,7 @@ from agent.config import db_url, git_state, mock_api_url
 from agent.graph import build_graph
 from agent.llm import LLMClient
 from agent.nodes import Deps
+from agent.order_lock import PostgresOrderLocks
 from agent.run_history import RunHistory
 from agent.tools import MockApi
 from integrations.approval import NotWaiting, approve
@@ -153,7 +154,12 @@ async def serve(args) -> None:
     signal.signal(signal.SIGTERM, lambda *_: stop.append(True))
     llm = LLMClient.from_env()
     api = MockApi(mock_api_url())
-    deps = Deps(llm=llm, retriever=HybridRetriever(db_url()), api=api)
+    deps = Deps(
+        llm=llm,
+        retriever=HybridRetriever(db_url()),
+        api=api,
+        order_locks=PostgresOrderLocks(db_url()),
+    )
     jira = JiraClient.from_env() if os.getenv("JIRA_API_TOKEN") else None
     provider = make_provider()
     tracer = provider.get_tracer("ops-agent")

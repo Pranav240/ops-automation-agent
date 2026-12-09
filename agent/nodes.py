@@ -4,7 +4,6 @@ Each node is a plain async function (state, deps) -> state update, so it can be 
 with FakeProvider and without the graph.
 """
 
-import asyncio
 import json
 from dataclasses import dataclass, field
 from typing import Any, Protocol, TypedDict
@@ -13,6 +12,7 @@ from langgraph.types import interrupt
 
 from agent.config import TODAY
 from agent.llm import LLMClient, LLMRun
+from agent.order_lock import LocalOrderLocks, PostgresOrderLocks
 from agent.tools import TOOL_SCHEMAS, WRITE_TOOLS, LookupArgs, MockApi, validate_args
 
 APPROVAL_THRESHOLD = 500.00
@@ -52,10 +52,9 @@ class Deps:
     api: MockApi
     runs: dict[str, LLMRun] = field(default_factory=dict)
     # One lock per order: an approved action re-reads its order and runs while holding it, so two
-    # runs on the same order cannot both act on the same old state (GovernedDesk's week 12 pilot:
-    # one order approved twice; only the shop's own check stopped the second refund). In-process
-    # only: right while the API runs as one instance (Cloud Run max 1), not across instances.
-    order_locks: dict[str, asyncio.Lock] = field(default_factory=dict)
+    # runs on the same order cannot both act on the same old state (agent/order_lock.py). The API
+    # and workers pass PostgresOrderLocks, which holds across processes; tests use the local one.
+    order_locks: LocalOrderLocks | PostgresOrderLocks = field(default_factory=LocalOrderLocks)
 
     def run(self, run_id: str) -> LLMRun:
         if run_id not in self.runs:
@@ -480,8 +479,7 @@ async def commit(state: State, deps: Deps) -> dict:
             proposal["action"], outcome["args"], state["request_id"], approval.get("by")
         )
     else:
-        lock = deps.order_locks.setdefault(order_id, asyncio.Lock())
-        async with lock:
+        async with deps.order_locks.hold(order_id):
             # The order was read before the pause, maybe hours ago: read it again before acting.
             fresh = await deps.api.get_order(order_id)
             changed = None
