@@ -9,6 +9,19 @@ jobs:
     runs-on: ubuntu-latest
     # The suite takes ~20 s here. A hung test once ran over an hour (default limit 6 h): fail fast.
     timeout-minutes: 15
+    # Only the order-lock test gets the database (its own step); the main step runs as before, with
+    # database tests skipped.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: ops
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: ops
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U ops -d ops" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -17,7 +30,15 @@ jobs:
       - run: uv sync --locked --extra dev
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run pytest -q
+      - run: bash scripts/ci-pytest.sh
+      - name: Order locks against Postgres
+        env:
+          POSTGRES_USER: ops
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: ops
+          POSTGRES_PORT: "5433"
+          REQUIRE_POSTGRES: "1"
+        run: bash scripts/ci-pytest.sh tests/test_order_lock_pg.py -rs
 
   dashboard:
     runs-on: ubuntu-latest
