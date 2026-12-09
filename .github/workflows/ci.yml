@@ -7,6 +7,8 @@ on:
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+    # The suite takes ~20 s here. A hung test once ran over an hour (default limit 6 h): fail fast.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
