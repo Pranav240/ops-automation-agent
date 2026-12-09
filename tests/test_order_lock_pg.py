@@ -64,9 +64,9 @@ def test_different_orders_do_not_wait(locks):
             hold_for(locks, "ORD-T2", 0.5, log, "a"), hold_for(locks, "ORD-T3", 0.5, log, "b")
         )
 
-    started = time.monotonic()
     run(go())
-    assert time.monotonic() - started < 0.95  # in parallel, not one after the other
+    # both got in before either left: parallel. (Not wall time: connecting to a hosted database
+    # takes ~0.5 s, which a time limit would count against the lock.)
     assert [e for _, e, _ in log][:2] == ["in", "in"]
 
 
