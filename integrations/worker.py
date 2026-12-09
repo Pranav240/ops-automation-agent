@@ -29,6 +29,7 @@ from agent.config import db_url, git_state, mock_api_url
 from agent.graph import build_graph, config, resume, start
 from agent.llm import LLMClient
 from agent.nodes import Deps
+from agent.order_lock import PostgresOrderLocks
 from agent.run_history import RunHistory, from_record
 from agent.tools import MockApi
 from integrations.jira import JiraClient, Ticket
@@ -209,7 +210,12 @@ class Worker:
 async def main(args) -> None:
     llm = LLMClient.from_env()
     api = MockApi(mock_api_url())
-    deps = Deps(llm=llm, retriever=HybridRetriever(db_url()), api=api)
+    deps = Deps(
+        llm=llm,
+        retriever=HybridRetriever(db_url()),
+        api=api,
+        order_locks=PostgresOrderLocks(db_url()),
+    )
     jira = JiraClient.from_env()
     meta = {"model": llm.model, **git_state()}
     async with AsyncPostgresSaver.from_conn_string(db_url()) as saver:
