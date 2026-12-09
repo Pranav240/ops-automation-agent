@@ -23,6 +23,9 @@ injection_test = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(injection_test)
 
 needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
+# helm is the only outside program the tests start. CI's test step hung twice with no output (cause
+# unknown); a stuck helm now fails its own test instead of holding the job for 15 minutes.
+HELM_TIMEOUT_S = 60
 
 
 def policy_actions(path: Path, name: str) -> set[str]:
@@ -82,7 +85,9 @@ def rendered(*extra: str) -> list[dict]:
     command = ["helm", "template", "ops-agent", str(CHART), "-f", str(CI_VALUES)]
     command += ["--set", "worker.enabled=true,config.OPS_WORK_QUEUE_URL=https://q"]
     command += ["--set", "secrets.ANTHROPIC_API_KEY=key,secrets.AWS_ACCESS_KEY_ID=aws", *extra]
-    out = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        command, capture_output=True, text=True, check=True, timeout=HELM_TIMEOUT_S
+    ).stdout
     return [doc for doc in yaml.safe_load_all(out) if doc]
 
 
@@ -158,7 +163,7 @@ def test_chart_refuses_to_render_without_tokens():
     command = ["helm", "template", "ops-agent", str(CHART)]
     command += ["--set", "secrets.POSTGRES_PASSWORD=x,secrets.SQL_READER_PASSWORD=y"]
     with pytest.raises(subprocess.CalledProcessError):
-        subprocess.run(command, capture_output=True, check=True)
+        subprocess.run(command, capture_output=True, check=True, timeout=HELM_TIMEOUT_S)
 
 
 def test_security_cases_are_valid_and_new():
