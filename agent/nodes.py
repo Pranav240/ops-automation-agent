@@ -4,6 +4,7 @@ Each node is a plain async function (state, deps) -> state update, so it can be 
 with FakeProvider and without the graph.
 """
 
+import asyncio
 import json
 from dataclasses import dataclass, field
 from typing import Any, Protocol, TypedDict
@@ -50,6 +51,11 @@ class Deps:
     retriever: Retriever
     api: MockApi
     runs: dict[str, LLMRun] = field(default_factory=dict)
+    # One lock per order: an approved action re-reads its order and runs while holding it, so two
+    # runs on the same order cannot both act on the same old state (GovernedDesk's week 12 pilot:
+    # one order approved twice; only the shop's own check stopped the second refund). In-process
+    # only: right while the API runs as one instance (Cloud Run max 1), not across instances.
+    order_locks: dict[str, asyncio.Lock] = field(default_factory=dict)
 
     def run(self, run_id: str) -> LLMRun:
         if run_id not in self.runs:
@@ -426,6 +432,22 @@ async def approval_gate(state: State, deps: Deps) -> dict:
 # ---------------------------------------------------------------- commit
 
 
+def order_changed(action: str, args: dict, order: dict) -> str | None:
+    """Why the action no longer fits the order as it is now, or None."""
+    if not isinstance(order, dict):
+        return None
+    status = order.get("status")
+    if action == "refund":
+        if status in ("cancelled", "refunded"):
+            return f"it is now {status}"
+        left = round(order.get("total", 0) - order.get("refunded_amount", 0), 2)
+        if args.get("amount", 0) > left:
+            return f"only {left:.2f} is left to refund, not {args['amount']:.2f}"
+    if action == "change_status" and status == args.get("status"):
+        return f"it is already {status}"
+    return None
+
+
 async def commit(state: State, deps: Deps) -> dict:
     proposal, approval = state["proposal"], state["approval"]
     outcome = {
@@ -453,9 +475,24 @@ async def commit(state: State, deps: Deps) -> dict:
     order_id = outcome["args"].get("order_id")
     if order_id and order_id not in state["orders"]:
         return {"outcome": {**outcome, "status": "blocked"}}  # never act on unverified orders
-    result = await deps.api.execute(
-        proposal["action"], outcome["args"], state["request_id"], approval.get("by")
-    )
+    if not order_id:
+        result = await deps.api.execute(
+            proposal["action"], outcome["args"], state["request_id"], approval.get("by")
+        )
+    else:
+        lock = deps.order_locks.setdefault(order_id, asyncio.Lock())
+        async with lock:
+            # The order was read before the pause, maybe hours ago: read it again before acting.
+            fresh = await deps.api.get_order(order_id)
+            changed = None
+            if fresh.ok:
+                changed = order_changed(proposal["action"], outcome["args"], fresh.body)
+            if changed:
+                reason = f"order {order_id} changed since it was looked up: {changed}"
+                return {"outcome": {**outcome, "status": "blocked", "block_reason": reason}}
+            result = await deps.api.execute(
+                proposal["action"], outcome["args"], state["request_id"], approval.get("by")
+            )
     outcome.update(
         executed=result.ok,
         api_result={"status": result.status, "body": result.body},
