@@ -32,12 +32,17 @@ scale_test = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(scale_test)
 
 needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
+# helm runs only in CI (not installed on the laptop), and CI's test step hung twice with no output:
+# a stuck helm now fails its own test instead of holding the job until its 15-minute limit.
+HELM_TIMEOUT_S = 60
 
 
 def render(values: dict, *extra: str) -> list[dict]:
     pairs = ",".join(f"{key}={value}" for key, value in values.items())
     command = ["helm", "template", "ops-agent", str(CHART), "--set", pairs, *extra]
-    out = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        command, capture_output=True, text=True, check=True, timeout=HELM_TIMEOUT_S
+    ).stdout
     return [doc for doc in yaml.safe_load_all(out) if doc]
 
 
