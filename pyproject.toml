@@ -41,6 +41,9 @@ include = ["agent*", "mock_api*", "evals*", "retrieval*", "integrations*", "dash
 testpaths = ["tests"]
 pythonpath = ["."]
 markers = ["live: calls the real LLM; runs only with RUN_LIVE=1"]
+# A test stuck for 2 minutes prints every thread's stack (CI hung twice with no output; the
+# job's 15-minute limit then stops it). Slowest test today: ~6 s.
+faulthandler_timeout = 120
 
 [tool.ruff]
 line-length = 100
