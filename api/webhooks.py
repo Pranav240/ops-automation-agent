@@ -39,7 +39,8 @@ def failure_reason(result: dict | None) -> str | None:
     nothing)."""
     r = result or {}
     if r.get("status") == "blocked":
-        return "blocked: the action names an order that was not looked up first"
+        why = r.get("block_reason") or "the action names an order that was not looked up first"
+        return f"blocked: {why}"
     api = r.get("api_result")
     if api and not r.get("executed"):
         body = api.get("body")
