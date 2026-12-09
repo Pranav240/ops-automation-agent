@@ -32,6 +32,23 @@ def proposed_action(result: dict | None) -> dict | None:
     return {"action": source.get("action"), "args": source.get("args"), "reply": source["reply"]}
 
 
+def failure_reason(result: dict | None) -> str | None:
+    """Why a run that finished normally did not do its action, in words. A crash already has its own
+    error text; this covers the shop refusing the action (e.g. a second refund: 409 "order is
+    refunded") and a blocked action. GovernedDesk shows it on the request (its week 12 pilot showed
+    nothing)."""
+    r = result or {}
+    if r.get("status") == "blocked":
+        return "blocked: the action names an order that was not looked up first"
+    api = r.get("api_result")
+    if api and not r.get("executed"):
+        body = api.get("body")
+        detail = body.get("detail") if isinstance(body, dict) else body
+        what = r.get("action") or "action"
+        return f"the shop refused the {what} (HTTP {api.get('status')}: {detail})"[:300]
+    return None
+
+
 def pause_reason(result: dict | None) -> str | None:
     request = (result or {}).get("approval_request")
     return "; ".join(request["reasons"]) if request else None

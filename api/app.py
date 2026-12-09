@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api import signing
 from api.store import NotPaused
-from api.webhooks import pause_reason, proposed_action
+from api.webhooks import failure_reason, pause_reason, proposed_action
 from dashboard.app import SECURITY_HEADERS, edited_args
 
 ID = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._:\-]+$")
@@ -70,7 +70,8 @@ def view(run: dict) -> dict:
         "executed": bool(result.get("executed")),
         "decided_by": run.get("decided_by"),
         "cost_usd": run.get("cost_usd"),
-        "error": run.get("error"),
+        "error": run.get("error")
+        or (failure_reason(result) if run["status"] == "failed" else None),
         "created_at": run["created_at"].isoformat() if run.get("created_at") else None,
         "updated_at": run["updated_at"].isoformat() if run.get("updated_at") else None,
     }
