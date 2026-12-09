@@ -32,8 +32,8 @@ scale_test = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(scale_test)
 
 needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
-# helm runs only in CI (not installed on the laptop), and CI's test step hung twice with no output:
-# a stuck helm now fails its own test instead of holding the job until its 15-minute limit.
+# helm is the only outside program the tests start. CI's test step hung twice with no output (cause
+# unknown); a stuck helm now fails its own test instead of holding the job for 15 minutes.
 HELM_TIMEOUT_S = 60
 
 
